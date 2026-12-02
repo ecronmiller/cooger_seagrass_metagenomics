@@ -1,0 +1,273 @@
+---
+title: "Notes for COOGER Seagrass metagenomics study"
+output: 
+---
+
+# loading required packages
+```{r}
+library(tidyverse)
+library(SQMtools)
+library(ggpattern)
+library(microeco)
+library(indicspecies)
+library(viridis)
+
+```
+
+
+Preparing the output data from SqueezeMeta pipeline and metadata for analysis 
+
+```{r}
+sgsqm = loadSQM("D:/Seagrass_Meta/Seagrass.zip",
+                      load_sequences = FALSE)  
+
+sgmetadat <- read.csv("C:/Users/CRONMILLERE/Documents/research_related/COOGER Metagenomics/field_meta_data.csv",
+                      blank.lines.skip = TRUE)
+
+sg16sgroups <- as.data.frame(read.table("C:/Users/CRONMILLERE/Documents/research_related/COOGER Metagenomics/sample_groups_from_16s.tsv",
+                                        header = TRUE,
+                                        col.names = c("ID", "group_16s"))) 
+
+sg16sgroups$ID <- as.numeric(gsub("^S", "", sg16sgroups$ID)) 
+sgmetadatcomb <- inner_join(sgmetadat, sg16sgroups, by = "ID")
+
+```
+
+Exploring the SQM data using SQMtools package visualizaions
+Plotting the raw abundance data by taxonomic rank
+
+```{r}
+abundsuperkingbarplot <- plotBars(sgsqm$taxa$superkingdom$abund)
+abundsuperkingbarplot
+
+abundphylumbarplot <- plotBars(sgsqm$taxa$phylum$abund)
+abundphylumbarplot
+```
+
+And grouped by site or by 16s analysis (from Alice)
+```{r}
+groupsite <- list(PH = c(518514, 518515, 518517), FishPed = c(518524, 518526, 518528), PJ = c(518535, 518540, 518542), CresB = c(518545, 518547, 518549), L3F = c(518555, 518557, 518559), CblSH = c(518563, 518565, 518567), CblD = c(518568, 518570, 518571), Crch = c(518585, 518587, 518591), SambD = c(518595, 518597, 518601), SambSH = c(518605, 518607, 518609), SacrD = c(518615, 518617, 518619), SacrSH = c(518623, 518627, 518629), TH = c(518633, 518637, 518641), PadH = c(518645, 518647, 518651))
+
+group16s <- list(groupA = c(518514, 518515, 518517,518524, 518526, 518528,518535, 518540, 518542), groupB = c(518545, 518547, 518549,518555, 518557, 518559), groupC = c(518595, 518597, 518601, 518605, 518607, 518609, 518633, 518637, 518641, 518645, 518647, 518651), groupD = c(518563, 518565, 518567,518568, 518570, 518571,518585, 518587, 518591,518615, 518617, 518619, 518623, 518627, 518629)) 
+
+plotBars(sgsqm$taxa$superkingdom$percent, metadata_groups = groupsite,
+         label_y = "Percent",
+         label_x = "Samples (grouped by site)")
+
+plotBars(sgsqm$taxa$superkingdom$percent, metadata_groups = group16s,  # trying again with 16s groupings
+         label_y = "Percent",
+         label_x = "Samples (grouped by 16s data)")
+
+
+```
+
+These plots only show abundances of taxa/non hits per sample and don't really tell us anything about overrepresented taxa or how taxa interact with other 
+
+If we look at the plotTaxonomy function from SQMtools that enables us to look at the top N of taxa per sample, again at the taxonomic rank that we choose
+
+Looking at the top 15 classes across all samples in terms of percent of total read hits, grouped by sampling site (this doesn't change the data but just plots groups together and gives them a header). Excluding unclassified or unmapped reads:
+
+```{r}
+plotTaxonomy(sgsqm,  
+             rank = "class", 
+             count = "percent",   
+             N = 15,
+             metadata_groups = groupsite,   # grouped by site
+             ignore_unmapped = TRUE,   # removing unmapped reads
+             ignore_unclassified = TRUE,
+             nocds = "treat_as_unclassified")  # removing unclassified reads
+```
+
+Looking again at this, but with samples grouped by 16S 
+```{r}
+plotTaxonomy(sgsqm,  
+             rank = "class", 
+             count = "percent",   
+             N = 15,
+             metadata_groups = group16s,   # grouped by 16s result
+             ignore_unmapped = TRUE,   # removing unmapped reads
+             ignore_unclassified = TRUE,
+             nocds = "treat_as_unclassified")  # removing unclassified reads
+```
+
+
+Now taking a look at the function hits by sample to get a picture of what genes and functional domains are overrepresented in the whole dataset (still not yet looking at differential functions between sites and samples)
+
+First looking at the top 25 KEGG hits and using tpm (transcripts per million reads), again plotted in groups:
+
+```{r}
+plotFunctions(sgsqm,
+              fun_level = "KEGG",   # choosing KEGG data
+              count = "tpm",  # using tpm datasets
+              N = 25,         # top 25 functions
+              metadata_groups = groupsite)  # number of most abundant functional units to plot
+
+```
+
+And the same but looking at whether or not cpm (counts per million reads) makes a difference compared to tpm
+```{r}
+plotFunctions(sgsqm,
+              fun_level = "KEGG",   # choosing KEGG data
+              count = "cpm",  # using cpm datasets
+              N = 25,         # top 25 functions
+              metadata_groups = groupsite)  # number of most abundant functional units to plot
+```
+
+Doesn't appear to be much of a difference between these two metrics. All of the top 25 KEGG functions were the same, some in a slightly different order. Not very surprising as these measurements are known to be very close.
+
+A quick look at this data shows the most abundant KEGG hits are K01130 arylsulfatase and K12132 eukaryotic-like serine/threonine protein kinase, which also show some amount of differential abundance between sampling sites. Arylsulfatase A is involved with metabolism of sulfatides
+
+Looking at the COG data now, similarly for the top 25 hits and this time using tpm, plotted in groups:
+
+```{r}
+plotFunctions(sgsqm,
+              fun_level = "COG",   # choosing COG data
+              count = "tpm",  # using tpm datasets
+              N = 25,
+              gradient_col = c("ghostwhite", "darkgreen"),
+              metadata_groups = groupsite)
+
+plotFunctions(sgsqm,
+              fun_level = "COG",   # choosing COG data
+              count = "tpm",  # using tpm datasets
+              N = 25,
+              gradient_col = c("ghostwhite", "darkgreen"),
+              metadata_groups = group16s)
+
+
+```
+
+Looking at this data we see two COG groups that are overall very overrepresented: COG3119 Arylsulfatase A and related enzymes, and ENOG410XNMH Histidine kinase. There does appear to be some general clustering of hits by samples from the same sampling site. Also two COGs that may be of interest that appear to be differentially abundant between sampling sites (statistics yet to be done) are COG1012 NAD-dependent aldehyde dehydrogenase, which is associated with PET degradation (PAHs), and COG0247 Fe-S oxidoreductase.
+
+
+
+Trying pathway function in SQMtools which is a wrapper for the R package "pathway" 
+Trying for KEGG pathway K00920, which is sulfate metabolism
+```{r}
+exportPathway(sgsqm,
+              pathway_id = "00920",
+              count = "tpm",
+              output_dir = "C:/Users/CRONMILLERE/Documents/research_related/COOGER Metagenomics/Figures")
+```
+Doesn't seem like this will work for our purposes
+
+
+
+
+
+Now to look microeco package for various microbial ecology analyses and stats
+
+```{r}
+# converting SQM data to microtable format required by microeco
+# creating a microtable for taxonomic rank class
+micclassabund <- SQM_to_microeco(sgsqm,
+                                 features = "class",
+                                 count = "abund",
+                                 md = sgmetadatcomb)
+
+
+# creating another microtable for feature KEGG
+micfuncttpm <- SQM_to_microeco(sgsqm,
+                                   features = "KEGG",
+                                   count = "tpm",
+                                   md = sgmetadatcomb)
+
+# creating another with BIN data
+micbinabund <- SQM_to_microeco(sgsqm,
+                               features = "bins",
+                               count = "abund",
+                               md = sgmetadatcomb)
+
+# creating anopther with ORF data (need to test if works)
+micorfabund <- SQM_to_microeco(sgsqm,
+                               features = "orfs",
+                               count = "abund",
+                               md = sgmetadatcomb)
+
+
+```
+ORF data doesnt convert easily into microtable... takes a long time to convert
+
+Exploring the data for microtables and seeing if we get similar results to SQMtools basic plots of SQM data
+
+```{r}
+# trying basic bar plot to see if conversion to microtable format worked
+abundnew <- trans_abund$new(dataset = micbinabund,
+                      taxrank = "Class",
+                      ntaxa = 10)
+abundnew$plot_bar(others_color = "grey70",
+            xtext_keep = F, 
+            legend_text_italic = FALSE,
+            clustering_plot = TRUE)
+
+# creating another microtable with BIN data, measured by cpm, and no unclassified/unmapped hits
+micbinabundnopart <- SQM_to_microeco(sgsqm,
+                               features = "bins",
+                               count = "cpm",
+                               md = sgmetadatcomb,
+                               no_partial_classifications = TRUE,
+                               ignore_unclassified = TRUE,
+                               ignore_unmapped = TRUE)
+# prepare for plotting
+abundnewnopart <- trans_abund$new(dataset = micbinabundnopart,
+                            taxrank = "Class",
+                            ntaxa = 10)
+abundnewnopart$plot_bar(others_color = "grey70",
+                  xtext_keep = T, 
+                  legend_text_italic = FALSE,
+                  clustering_plot = TRUE,  #including dendrogram of sample clustering
+                  facet = "Group")
+
+```
+These worked, so at least we have successfully gotten microtable objects
+
+
+
+
+
+Looking at diversity statistics using the package microeco.
+
+Stats suggest that rarefying the data is important to normalize across samples, but only necessary if library sizes are very different
+Checking the range of library size in case we need/want to rarefy data for statistics (rarefied to the lowest read count sample)
+```{r}
+libmed = median(sgsqm$total_reads)   #51071963
+range(sgsqm$total_reads) #40836476 - 70344406
+libmed+(libmed*0.1)
+libmed-(libmed*0.1)
+```
+
+Will not rarefy data for alpha diversity measurements as its not necessary or appropriate
+
+
+
+First trying alpha diversity statistics using BIN data:
+
+```{r}
+
+
+
+```
+
+
+Let's try alpha diversity stats again, but using taxa data (from contigs):
+
+```{r}
+
+```
+
+
+
+
+
+To look at which taxa are driving differences between sites or groups, we can use LEfSe statistics, which was built into microeco using the trans_diff function
+
+
+
+
+
+
+
+References for interest/to pursue:
+
+
+Ren, M., Li, D., Addison, H. et al. NAD-dependent dehydrogenases enable efficient growth of Paracoccus denitrificans on the PET monomer ethylene glycol. Nat Commun 16, 5845 (2025). https://doi.org/10.1038/s41467-025-61056-x
